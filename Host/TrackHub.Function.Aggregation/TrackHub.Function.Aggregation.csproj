@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\TrackHub.Persistence\TrackHub.Persistence.CosmosDb.csproj" />
+    <ProjectReference Include="..\TrackHub.Persistence.Sql\TrackHub.Persistence.Sql.csproj" />
     <ProjectReference Include="..\TrackHub.Messaging\TrackHub.Messaging.csproj" />
   </ItemGroup>
 

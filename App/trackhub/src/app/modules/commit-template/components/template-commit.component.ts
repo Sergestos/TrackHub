@@ -1,9 +1,9 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { TemplateCommitService } from '../services/template-commit.service';
-import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { EMPTY, Subject, catchError, of, switchMap, timer } from 'rxjs';
 import {
   PreviewRecord,
-  PreviewState,
   ValidationIssue,
 } from '../models/preview-state.model';
 import { Exercise } from '../../../models/exercise';
@@ -31,7 +31,7 @@ export class TemplateCommitComponent implements OnInit {
   public previewRecords?: PreviewRecord[];
   public validationIssues = signal<ValidationIssue[]>([]);
 
-  private input$ = new Subject<string>();
+  private readonly input$ = new Subject<{ text: string; delay: number }>();
 
   private readonly templateCommitService = inject(TemplateCommitService);
   private readonly alertService = inject(AlertService);
@@ -45,20 +45,33 @@ export class TemplateCommitComponent implements OnInit {
     );
   }
 
-  public ngOnInit(): void {
-    this.text = this.getInitialDateTemplate(new Date());
-    this.playDate = new Date();
-
+  constructor() {
     this.input$
-      .pipe(debounceTime(DEBOUNCE_TIME), distinctUntilChanged())
-      .subscribe((value) => {
-        this.requestTemplateValidation(value);
+      .pipe(
+        switchMap(({ text, delay }) =>
+          (delay ? timer(delay) : of(0)).pipe(
+            switchMap(() => this.templateCommitService.previewExerice(text)),
+            catchError(() => EMPTY)
+          )
+        ),
+        takeUntilDestroyed()
+      )
+      .subscribe((response) => {
+        this.playDate = response.playDate;
+        this.previewRecords = response.records;
+        this.validationIssues.set(response.validationIssues!);
+        this.isValid = this.validationIssues().length < 1;
       });
   }
 
+  public ngOnInit(): void {
+    this.text = this.getInitialDateTemplate(new Date());
+    this.playDate = new Date();
+  }
+
   public onInput($event: Event): void {
-    const text = ($event.target as HTMLTextAreaElement).value;
-    this.input$.next(text);
+    this.text = ($event.target as HTMLTextAreaElement).value;
+    this.requestTemplateValidation(DEBOUNCE_TIME);
   }
 
   public onAddClick($event: any): void {
@@ -92,24 +105,17 @@ export class TemplateCommitComponent implements OnInit {
       this.text += this.buildRecordLine(record);
     }
 
-    this.requestTemplateValidation(this.text);
+    this.requestTemplateValidation();
   }
 
   public onRecordApplied(record: ExerciseRecord): void {
     this.text += this.buildRecordLine(record);
-    this.requestTemplateValidation(this.text);
+    this.requestTemplateValidation();
   }
 
-  private requestTemplateValidation(value: string): void {
-    this.templateCommitService.previewExerice(value).subscribe({
-      next: (response: PreviewState) => {
-        this.playDate = response.playDate;
-        this.previewRecords = response.records;
-
-        this.validationIssues.set(response.validationIssues!);
-        this.isValid = this.validationIssues().length < 1;
-      },
-    });
+  private requestTemplateValidation(delay = 0): void {
+    this.isValid = false;
+    this.input$.next({ text: this.text, delay });
   }
 
   private getInitialDateTemplate(date: Date): string {
