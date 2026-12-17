@@ -13,7 +13,14 @@ public static class ServiceCollectionExtensions
         services.AddDbContext<TrackHubDbContext>(options =>
             options.UseSqlServer(
                 connectionString,
-                sql => sql.MigrationsAssembly("TrackHub.Persistence.Sql.Migration")));
+                sql =>
+                {
+                    sql.MigrationsAssembly("TrackHub.Persistence.Sql.Migration");
+                    sql.EnableRetryOnFailure(
+                        maxRetryCount: 8,
+                        maxRetryDelay: TimeSpan.FromSeconds(15),
+                        errorNumbersToAdd: null);
+                }));
 
         services.AddScoped<ITrackHubDbContext>(provider =>
             provider.GetRequiredService<TrackHubDbContext>());
