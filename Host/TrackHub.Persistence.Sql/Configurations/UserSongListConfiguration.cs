@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TrackHub.Domain.Entities;
 
@@ -30,7 +30,7 @@ public sealed class UserOrderedPlayedSongConfiguration
         builder.HasIndex(x => x.UserId);
 
         builder.HasOne<User>()
-            .WithMany()
+            .WithMany(user => user.UserSongItems)
             .HasForeignKey(x => x.UserId)
             .OnDelete(DeleteBehavior.Cascade);
     }

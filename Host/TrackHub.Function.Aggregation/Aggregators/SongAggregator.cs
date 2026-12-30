@@ -177,17 +177,7 @@ internal class SongAggregator : ISongAggregator
         var storedAggregations = (await _aggregationRepository
             .GetSongAggregationsByUserIdAsync(userId, cancellationToken))
             .OrderByDescending(x => x.TotalPlayed)
-            .ToList();
-
-        var songItems = storedAggregations
-            .Select((aggregation, index) => new UserSongItem
-            {
-                UserId = userId,
-                SongName = UserSongIds.Transform(
-                    aggregation.Author!,
-                    aggregation.Name),
-                DurationPosition = index
-            })
+            .ThenBy(x => x.AggregationId, StringComparer.Ordinal)
             .ToList();
 
         var user = await _userRepository.GetUserByIdAsync(userId, cancellationToken);
@@ -195,7 +185,20 @@ internal class SongAggregator : ISongAggregator
         if (user is null)
             throw new InvalidOperationException($"User '{userId}' was not found.");
 
-        user.UserSongItems = songItems;
+        var items = user.UserSongItems ??= [];
+        items.RemoveAll(item => item.DurationPosition < 0 || item.DurationPosition >= storedAggregations.Count);
+        var byPosition = items.ToDictionary(item => item.DurationPosition);
+
+        // Position is part of the primary key. Keep each tracked row at its position.
+        for (var position = 0; position < storedAggregations.Count; position++)
+        {
+            var song = storedAggregations[position];
+            var name = UserSongIds.Transform(song.Author!, song.Name);
+            if (byPosition.TryGetValue(position, out var item))
+                item.SongName = name;
+            else
+                items.Add(new UserSongItem { UserId = userId, DurationPosition = position, SongName = name });
+        }
 
         await _userRepository.UpsertAsync(user, cancellationToken);
     }

@@ -1,4 +1,5 @@
-﻿using System.Net.Http.Json;
+using System.Net.Http.Json;
+using Microsoft.Extensions.Logging;
 using TrackHub.Domain.Entities;
 using TrackHub.Messaging.Aggregations;
 
@@ -8,12 +9,15 @@ public sealed class AggregationFunctionClient : IAggregationRequestService
 {
     private readonly HttpClient _httpClient;
 
-    public AggregationFunctionClient(HttpClient httpClient)
+    private readonly ILogger<AggregationFunctionClient> _logger;
+
+    public AggregationFunctionClient(HttpClient httpClient, ILogger<AggregationFunctionClient> logger)
     {
         _httpClient = httpClient;
+        _logger = logger;
     }    
 
-    public void SendAggregationRequestOnCreate(Record[] records, DateTime playDate, string userId)
+    public Task SendAggregationRequestOnCreate(Record[] records, DateTime playDate, string userId)
     {
         var aggregationMessage = new AggregationEventMessage()
         {
@@ -24,10 +28,10 @@ public sealed class AggregationFunctionClient : IAggregationRequestService
             OldRecords = null,
         };
 
-        SendAggregation(aggregationMessage);
+        return SendAggregationAsync(aggregationMessage);
     }
 
-    public void SendAggregationRequestOnUpdate(Record[] newRecords, Record[] oldRecords, string userId, DateTime playDate)
+    public Task SendAggregationRequestOnUpdate(Record[] newRecords, Record[] oldRecords, string userId, DateTime playDate)
     {
 
         var aggregationMessage = new AggregationEventMessage()
@@ -39,10 +43,10 @@ public sealed class AggregationFunctionClient : IAggregationRequestService
             OldRecords = ToAggregation(oldRecords)
         };
 
-        SendAggregation(aggregationMessage);
+        return SendAggregationAsync(aggregationMessage);
     }
 
-    public void SendAggregationRequestOnDelete(Record[] oldRecords, string userId, DateTime playDate)
+    public Task SendAggregationRequestOnDelete(Record[] oldRecords, string userId, DateTime playDate)
     {
         var aggregationMessage = new AggregationEventMessage()
         {
@@ -53,15 +57,31 @@ public sealed class AggregationFunctionClient : IAggregationRequestService
             OldRecords = ToAggregation(oldRecords)
         };
 
-        SendAggregation(aggregationMessage);
+        return SendAggregationAsync(aggregationMessage);
     }
 
-    private void SendAggregation(AggregationEventMessage payload)
+    private async Task SendAggregationAsync(AggregationEventMessage payload)
     {
-        _ = _httpClient.PostAsJsonAsync(
-            "api/aggregation",
-            payload,
-            CancellationToken.None);
+        var requestId = Guid.NewGuid().ToString("N");
+        using var request = new HttpRequestMessage(HttpMethod.Post, "api/aggregation")
+        {
+            Content = JsonContent.Create(payload)
+        };
+        request.Headers.Add("X-Aggregation-Id", requestId);
+
+        // The exercise is already saved and replaying a delta can double-count it.
+        try
+        {
+            using var response = await _httpClient.SendAsync(request, CancellationToken.None);
+            if (!response.IsSuccessStatusCode)
+                _logger.LogError("Aggregation {AggregationRequestId} returned HTTP {StatusCode} for user {UserId} on {PlayDate}",
+                    requestId, (int)response.StatusCode, payload.UserId, payload.PlayDate);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+        {
+            _logger.LogError(ex, "Aggregation request {AggregationRequestId} failed for user {UserId} on {PlayDate}",
+                requestId, payload.UserId, payload.PlayDate);
+        }
     }
 
    private AggregationRecord ToAggregation(Record record) => new()

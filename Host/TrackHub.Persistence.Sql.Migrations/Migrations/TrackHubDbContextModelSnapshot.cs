@@ -131,14 +131,9 @@ namespace TrackHub.Persistence.Sql.Migrations.Migrations
                         .HasColumnType("nvarchar(512)")
                         .HasColumnName("song_name");
 
-                    b.Property<string>("UserId1")
-                        .HasColumnType("nvarchar(128)");
-
                     b.HasKey("UserId", "DurationPosition");
 
                     b.HasIndex("UserId");
-
-                    b.HasIndex("UserId1");
 
                     b.ToTable("user_songs", (string)null);
                 });
@@ -154,14 +149,10 @@ namespace TrackHub.Persistence.Sql.Migrations.Migrations
             modelBuilder.Entity("TrackHub.Domain.Entities.UserSongItem", b =>
                 {
                     b.HasOne("TrackHub.Domain.Entities.User", null)
-                        .WithMany()
+                        .WithMany("UserSongItems")
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
-
-                    b.HasOne("TrackHub.Domain.Entities.User", null)
-                        .WithMany("UserSongItems")
-                        .HasForeignKey("UserId1");
                 });
 
             modelBuilder.Entity("TrackHub.Domain.Entities.User", b =>

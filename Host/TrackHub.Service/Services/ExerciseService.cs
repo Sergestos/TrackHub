@@ -1,4 +1,4 @@
-﻿using AutoMapper;
+using AutoMapper;
 using TrackHub.Domain.Entities;
 using TrackHub.Domain.Repositories;
 using TrackHub.Service.Aggregation.Services;
@@ -55,7 +55,7 @@ internal class ExerciseService : IExerciseService
         if (TryRecalculatePlayDatesOnCreate(user!, result))
             await _userRepository.UpsertAsync(user!, cancellationToken);
 
-        _aggregationRequestService.SendAggregationRequestOnCreate(newExercise.Records, newExercise.PlayDate, userId);
+        await _aggregationRequestService.SendAggregationRequestOnCreate(newExercise.Records, newExercise.PlayDate, userId);
         await _aggregationService.UpsertDayTrendBarAsync(userId, result.PlayDate, cancellationToken);
 
         return result;
@@ -88,7 +88,7 @@ internal class ExerciseService : IExerciseService
         if (TryRecalculatePlayDatesOnCreate(user!, exercise))
             await _userRepository.UpsertAsync(user, cancellationToken);
 
-        _aggregationRequestService.SendAggregationRequestOnUpdate(exercise.Records, oldRecords, userId, exercise.PlayDate);
+        await _aggregationRequestService.SendAggregationRequestOnUpdate(exercise.Records, oldRecords, userId, exercise.PlayDate);
         await _aggregationService.UpsertDayTrendBarAsync(userId, result.PlayDate, cancellationToken);
 
         return result;
@@ -106,7 +106,7 @@ internal class ExerciseService : IExerciseService
 
         await _exerciseRepository.DeleteExerciseAsync(exerciseId, userId, cancellationToken);
 
-        _aggregationRequestService.SendAggregationRequestOnDelete(deletedRecords, userId, exercise.PlayDate);
+        await _aggregationRequestService.SendAggregationRequestOnDelete(deletedRecords, userId, exercise.PlayDate);
         await _aggregationService.UpsertDayTrendBarAsync(userId, exercise.PlayDate, cancellationToken);
 
         if (await TryRecalculatePlayDatesOnDeleteAsync(user, exercise.PlayDate, cancellationToken))
@@ -124,7 +124,7 @@ internal class ExerciseService : IExerciseService
         exercise.Records = exercise.Records.Where(x => !recordIds.Contains(x.RecordId)).ToArray();
         var result = await _exerciseRepository.UpsertExerciseAsync(exercise, cancellationToken);
 
-        _aggregationRequestService.SendAggregationRequestOnDelete(recordsToDelete, userId, exercise.PlayDate);
+        await _aggregationRequestService.SendAggregationRequestOnDelete(recordsToDelete, userId, exercise.PlayDate);
         await _aggregationService.UpsertDayTrendBarAsync(userId, exercise.PlayDate, cancellationToken);
 
         return result;
