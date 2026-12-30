@@ -24,7 +24,10 @@ public class AggregationFunction
     [Function("aggregation")]
     public async Task<IActionResult> Run([HttpTrigger(AuthorizationLevel.Function, "post")] HttpRequest request, CancellationToken cancellationToken)
     {
-        _logger.LogInformation("Aggregation function started");
+        using var scope = _logger.BeginScope(new Dictionary<string, object>
+        {
+            ["AggregationRequestId"] = request.Headers["X-Aggregation-Id"].FirstOrDefault() ?? request.HttpContext.TraceIdentifier
+        });
 
         AggregationEventMessage? payload;
 
@@ -35,10 +38,7 @@ public class AggregationFunction
                 new JsonSerializerOptions
                 {
                     PropertyNameCaseInsensitive = true
-                });
-
-            await _exerciseAggregator.AggregateExercise(payload!, cancellationToken);
-            await _songAggregator.AggregateSong(payload!, cancellationToken);
+                }, cancellationToken);
         }
         catch (JsonException ex)
         {
@@ -49,7 +49,21 @@ public class AggregationFunction
         if (payload is null)
             return new BadRequestObjectResult("Payload is required");
 
-        _logger.LogInformation("Processed aggregation event for user " + payload.UserId);
+        var stage = "exercise aggregation";
+        try
+        {
+            await _exerciseAggregator.AggregateExercise(payload, cancellationToken);
+            stage = "song aggregation and SQL ranking";
+            await _songAggregator.AggregateSong(payload, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed during {Stage} for user {UserId} on {PlayDate}",
+                stage, payload.UserId, payload.PlayDate);
+            throw;
+        }
+
+        _logger.LogInformation("Processed aggregation event for user {UserId}", payload.UserId);
 
         return new OkObjectResult("Aggregation received");
     }
